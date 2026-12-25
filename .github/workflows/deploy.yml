@@ -1,43 +1,21 @@
-name: Deploy static tracker page
+name: Trigger Cloudflare Pages deploy
 
 on:
   push:
-    branches: [ "main" ]
+    branches: ["main"]
   workflow_dispatch:
 
 jobs:
-  deploy:
+  trigger:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Checkout shared Pages repository
-        uses: actions/checkout@v4
-        with:
-          repository: lyqgzbl/wuwa-pages
-          ref: gh-pages
-          path: pages
-          token: ${{ secrets.DEPLOY_TOKEN }}
-
-      - name: Deploy to shared Pages branch
+      - name: Trigger wuwa-pages deployment
+        env:
+          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
         run: |
-          rm -rf pages/quest
-          mkdir -p pages/quest
-          cp docs/quest_tracker_zh.html pages/quest/index.html
-          git -C pages config user.name 'github-actions[bot]'
-          git -C pages config user.email 'github-actions[bot]@users.noreply.github.com'
-          git -C pages add quest
-          if git -C pages diff --cached --quiet; then
-            exit 0
-          fi
-          git -C pages commit -m "deploy: sync quest_tracker from upstream"
-          for attempt in 1 2 3 4 5; do
-            if git -C pages push origin HEAD:gh-pages; then
-              exit 0
-            fi
-            git -C pages fetch origin gh-pages
-            git -C pages rebase origin/gh-pages
-            sleep $((attempt * 2))
-          done
-          exit 1
+          curl -fsSL -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${DEPLOY_TOKEN}" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            https://api.github.com/repos/lyqgzbl/wuwa-pages/dispatches \
+            -d "{\"event_type\":\"deploy-pages\",\"client_payload\":{\"source\":\"wuwa-quest-tracker\",\"sha\":\"${GITHUB_SHA}\"}}"

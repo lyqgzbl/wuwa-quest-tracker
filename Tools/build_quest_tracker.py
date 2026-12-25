@@ -80,7 +80,7 @@ def main() -> int:
     parser.add_argument(
         "--questdata-db",
         required=True,
-        help="Path to db_QuestData.db",
+        help="Path to 3.x db_QuestData.db file or 4.0+ UniverseEditorConfig/Quests dir",
     )
     parser.add_argument(
         "--questtype-db",

@@ -59,6 +59,20 @@ def _parse_table(blob: bytes) -> tuple[int, list[int]]:
     return table_start, offs
 
 
+def _get_u8(
+    blob: bytes, table_start: int, offs: Sequence[int], idx: int, default: int = 0
+) -> int:
+    if idx >= len(offs):
+        return default
+    off = offs[idx]
+    if off == 0:
+        return default
+    pos = table_start + off
+    if pos < 0 or pos >= len(blob):
+        return default
+    return blob[pos]
+
+
 def _get_i32(
     blob: bytes, table_start: int, offs: Sequence[int], idx: int, default: int = 0
 ) -> int:

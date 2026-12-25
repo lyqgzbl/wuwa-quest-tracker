@@ -2,7 +2,7 @@ import json
 import sqlite3
 from pathlib import Path
 
-from .flatbuffers_parser import _get_i32, _get_str, _parse_table
+from .flatbuffers_parser import _get_i32, _get_str, _get_u8, _parse_table
 from .models import Quest, QuestCategory
 
 def load_categories(db_path: Path) -> list[QuestCategory]:
@@ -18,6 +18,39 @@ def load_categories(db_path: Path) -> list[QuestCategory]:
             cats.append(QuestCategory(id=type_id, name_key=name_key))
     con.close()
     return cats
+
+def _load_quests_from_bytes_dir(questdata_dir: Path) -> list[Quest]:
+    quests: list[Quest] = []
+    for path in sorted(questdata_dir.glob("*.bytes")):
+        try:
+            blob = path.read_bytes()
+            table_start, offs = _parse_table(blob)
+        except (OSError, ValueError):
+            continue
+
+        if _get_str(blob, table_start, offs, 0) != "Quest":
+            continue
+
+        type_id = _get_u8(blob, table_start, offs, 4, default=0)
+        if type_id in (11, 100):  # Skip tests and subquests
+            continue
+
+        q_id = _get_i32(blob, table_start, offs, 6, default=0)
+        if not q_id and path.stem.isdigit():
+            q_id = int(path.stem)
+        if not q_id:
+            continue
+
+        quests.append(
+            Quest(
+                id=q_id,
+                type_id=type_id,
+                name_key=_get_str(blob, table_start, offs, 9),
+                desc_key=_get_str(blob, table_start, offs, 11),
+            )
+        )
+    return quests
+
 
 def load_quests(quest_db: Path, questdata_db: Path) -> list[Quest]:
     quests = []
@@ -53,8 +86,10 @@ def load_quests(quest_db: Path, questdata_db: Path) -> list[Quest]:
         finally:
             con.close()
 
-    # 2. db_QuestData.db (Main database)
-    if questdata_db.exists():
+    # 2. 4.0+ UniverseEditorConfig/Quests/*.bytes directory or 3.x db_QuestData.db
+    if questdata_db.is_dir():
+        quests.extend(_load_quests_from_bytes_dir(questdata_db))
+    elif questdata_db.exists():
         con = sqlite3.connect(questdata_db)
         try:
             rows = con.execute("SELECT QuestId, BinData FROM questdata").fetchall()
